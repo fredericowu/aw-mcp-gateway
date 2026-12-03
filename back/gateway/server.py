@@ -9,6 +9,7 @@ gateway mechanism itself.
 from __future__ import annotations
 
 import argparse
+import asyncio
 import json
 import logging
 import os
@@ -80,6 +81,7 @@ class Gateway:
         # would silently corrupt that filter instead of erroring.
         self.route_annotations: dict[str, dict] = {}
         self.agg_tools: list[dict] = []
+        self._reload_lock = asyncio.Lock()
         # A local upstream that HAD published routes and then failed to
         # (re)start — never touches self.routes/self.agg_tools shape (see the
         # tuple-index warning on _drop_local_routes below); tracked entirely
@@ -269,6 +271,14 @@ class Gateway:
         return expired
 
     async def reload(self) -> dict:
+        # Serialised: two overlapping reloads (HTTP /reload + the periodic
+        # rescan) both diff against the same pre-await state, both start the
+        # same upstream and each appends its tools to agg_tools, so the root
+        # tools/list then lists that upstream 2x-3x.
+        async with self._reload_lock:
+            return await self._reload_locked()
+
+    async def _reload_locked(self) -> dict:
         """Re-scan config/mcp.json (apps + config/mcp.custom.json) and
         reconcile the running local upstreams to match it — WITHOUT
         restarting the gateway process itself, so in-flight federation
@@ -477,7 +487,14 @@ class Gateway:
         t = dict(tool)
         t["name"] = public
         t["description"] = f"[{server}] {t.get('description', '')}".strip()
-        self.agg_tools.append(t)
+        # Unique by public name: replace in place rather than append, so no
+        # registration path can make tools/list repeat a name.
+        for i, existing in enumerate(self.agg_tools):
+            if existing["name"] == public:
+                self.agg_tools[i] = t
+                break
+        else:
+            self.agg_tools.append(t)
         self.routes[public] = (server, tool["name"])
         self.route_annotations[public] = dict(tool.get("annotations") or {})
 
