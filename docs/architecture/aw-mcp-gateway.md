@@ -31,7 +31,7 @@ _none exposed_
 ### Upstream stdio carrega a identidade do chamador nos argumentos, já que não tem header onde pendurá-la
 - Given um upstream stdio é UM processo filho persistente compartilhado por todos os chamadores — ao contrário do HTTP, não existe requisição por chamada onde a identidade caiba
 - When uma tool é invocada nesse upstream (repos/aw-mcp-gateway/back/gateway/upstream.py::Upstream.call_tool:151, injeção em :165-166)
-- Then o run do chamador entra como _gateway_caller_run_id nos argumentos quando existe, NÃO entra quando não há chamador, e um valor explícito já presente nunca é sobrescrito. É assim que mark_as_planned, mark_flow_done, ask_human e register_callback descobrem qual run está falando; sem isso elas voltavam 400 por não saber a quem atribuir a chamada, e o agente lia como "a tool não existe/está quebrada" em vez de "o gateway não me identificou". Coberto por back/tests/test_stdio_caller_id.py — teste não registrado no catálogo (ver relatório)
+- Then o run do chamador entra como _gateway_caller_run_id nos argumentos quando existe, NÃO entra quando não há chamador, e um valor que o chamador tenha posto nos argumentos é sempre sobrescrito (ou removido se não há chamador), pois as rotas por run do AP-MT confiam nele. É assim que mark_as_planned, mark_flow_done, ask_human e register_callback descobrem qual run está falando; sem isso elas voltavam 400 por não saber a quem atribuir a chamada, e o agente lia como "a tool não existe/está quebrada" em vez de "o gateway não me identificou". Coberto por back/tests/test_stdio_caller_id.py — teste não registrado no catálogo (ver relatório)
 - intended_status: `not_implemented` · derived health: `not_implemented`
 - tests: _none linked_
 

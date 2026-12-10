@@ -373,10 +373,16 @@ class Upstream:
         #
         # Gated by _wants_caller_run_id(): see its docstring for why this
         # must NOT be unconditional for every stdio upstream.
+        #
+        # The gateway's own value ALWAYS wins: run-bound AP-MT routes trust
+        # this key as proof of who is calling, so a value the model put in the
+        # tool arguments must never survive (it could name another run). With
+        # no caller context the key is stripped, never passed through.
         caller_run_id = caller_context.current().get("x-aw-caller-run-id")
-        if (caller_run_id and _wants_caller_run_id(self.name)
-                and "_gateway_caller_run_id" not in arguments):
-            arguments = {**arguments, "_gateway_caller_run_id": caller_run_id}
+        if _wants_caller_run_id(self.name):
+            arguments = {k: v for k, v in arguments.items() if k != "_gateway_caller_run_id"}
+            if caller_run_id:
+                arguments["_gateway_caller_run_id"] = caller_run_id
 
         # One child process serves EVERY concurrent caller, so the key this
         # call waits on has to be unique to this gateway process — never the

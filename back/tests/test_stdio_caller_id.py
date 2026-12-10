@@ -72,7 +72,7 @@ async def test_call_tool_does_not_inject_without_a_caller(monkeypatch):
     assert written["params"]["arguments"] == {"foo": "bar"}
 
 
-async def test_call_tool_does_not_override_an_explicit_caller_run_id(monkeypatch):
+async def _sent_args(monkeypatch, headers, arguments):
     up = Upstream(AGENTS_PLATFORM_UPSTREAM, {"command": "true"})
 
     async def fake_ensure_alive():
@@ -88,13 +88,27 @@ async def test_call_tool_does_not_override_an_explicit_caller_run_id(monkeypatch
                         "result": {"content": [], "isError": False}})
     monkeypatch.setattr(up, "_write", fake_write)
 
-    await caller_context.capture({"x-aw-caller-run-id": "run-abc"})
+    await caller_context.capture(headers)
     try:
-        await up.call_tool("some_tool", {"_gateway_caller_run_id": "explicit"}, req_id=3)
+        await up.call_tool("some_tool", arguments, req_id=3)
     finally:
         await caller_context.capture({})
+    return written["params"]["arguments"]
 
-    assert written["params"]["arguments"]["_gateway_caller_run_id"] == "explicit"
+
+async def test_call_tool_overwrites_a_caller_supplied_run_id(monkeypatch):
+    """A model-supplied ``_gateway_caller_run_id`` must never reach the
+    upstream: run-bound routes trust it as identity, so the gateway's own
+    caller-context value always replaces it."""
+    sent = await _sent_args(monkeypatch, {"x-aw-caller-run-id": "run-abc"},
+                            {"_gateway_caller_run_id": "foreign-run", "foo": "bar"})
+    assert sent["_gateway_caller_run_id"] == "run-abc"
+    assert sent["foo"] == "bar"
+
+
+async def test_call_tool_strips_a_caller_supplied_run_id_without_a_caller(monkeypatch):
+    sent = await _sent_args(monkeypatch, {}, {"_gateway_caller_run_id": "foreign-run", "foo": "bar"})
+    assert sent == {"foo": "bar"}
 
 
 async def test_call_tool_does_not_inject_for_a_non_agents_platform_upstream(monkeypatch):
